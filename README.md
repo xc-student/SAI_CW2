@@ -1,31 +1,49 @@
-# Workflow Satisfiability Problem (WSP) Multi-Method Solver
+# COMP3070 Coursework 2 — Group L
 
-A self-contained Python solver and empirical study for the **Workflow Satisfiability Problem (WSP)**, developed for **COMP3070 Symbolic Artificial Intelligence (2026/2027 Autumn, Group L)**.
+This Python solver finds valid step-to-user assignments for the Workflow Satisfiability Problem (WSP). It supports authorisations, binding-of-duty, separation-of-duty, at-most-k, and one-team constraints.
 
-The solver supports all five standard WSP constraint types—**Authorisations**, **Binding-of-Duty**, **Separation-of-Duty**, **At-Most-$k$**, and **One-Team**—and classifies every instance as `unsat`, `sat` (unique solution), or `sat` (multiple solutions), with independent witness verification on every returned plan.
+## Run the solver
 
-## Solving Methods
+Open a terminal in the folder containing `wsp_solver.py`. The solver was tested with Python 3.13.
 
-All three mathematically equivalent formulations are unified in `wsp_solver.py`:
+Install the dependencies and run a supplied example with the default CP-SAT method:
 
-| Method (`--method`) | Formulation | Backend | Key Characteristics |
-| :--- | :--- | :--- | :--- |
-| `cp-sat` *(default)* | Boolean assignment matrix (B1–B7) | OR-Tools CP-SAT | Strongest scaling reliability on medium-large/unseen instances among the three methods; adaptive search workers (`1` for $n \le 20$, `min(8, cpu_count)` for $n > 20$, overridable via `workers` / `--workers`). |
-| `smt` | Finite-domain integer assignment (I1–I7) | Z3 | Compact primary variable encoding ($n$ integer variables) with `ite` cardinality sums and consistent `TimeoutError` handling. |
-| `pattern` | Canonical step partitions + bipartite matching (P1–P7) | Pure Python (stdlib) | Adapts Karapetyan et al. (2019) to support user-dependent `one-team` constraints via single-pass domain tightening, mid-search pigeonhole pruning, incremental team backtracking, and edge-forbidding rematching. |
-
-## Verification & Benchmark Highlights
-
-- **Correctness**: 100% pass rate across **334** targeted checks (official Examples 1–8, 100 seeded random workflows verified against brute-force enumeration, parser/timeout edge cases, `helper.py` integration, and worker policy checks) and **100% cross-method / ground-truth agreement** across all completed runs in the **537-run** single-core benchmark (179 unique instances) plus a **150-run** multi-worker CP-SAT ablation.
-- **Small & Multi-Constraint Workflows ($n \le 10$)**: `pattern` achieves sub-millisecond runtimes—averaging **0.22 ms** on `5-constraint` ($n=10, m=50$), ~**318×** faster than `cp-sat` (71.29 ms) and ~**563×** faster than `smt` (126.10 ms).
-- **Larger Workflows ($n = 20\text{–}60$)**: `cp-sat` overtakes `pattern` on `example11`/`example12` ($n=20, m=100$) and solves `example17` (SAT) and `example18` (UNSAT) under extended 300 s budgets.
-
-## Repository Structure
-
-```text
-.
-├── wsp_solver.py                                  # Unified single-file WSP solver (CP-SAT, SMT, Pattern)
-├── COMP3070_Coursework_2_Final_Report_Group_L.pdf # Full mathematical formulations & empirical report
-├── requirements.txt                               # Python dependencies
-└── README.md
+```bash
+python -m pip install -r requirements.txt
+python wsp_solver.py instances/example1.txt
 ```
+
+Use `--method` to select a different solver:
+
+```bash
+python wsp_solver.py instances/example1.txt --method smt
+python wsp_solver.py instances/example1.txt --method pattern
+```
+
+| Method | Approach | Dependency |
+| --- | --- | --- |
+| `cp-sat` (default) | Boolean step-to-user assignment model | OR-Tools |
+| `smt` | Integer step-to-user assignment model | Z3 |
+| `pattern` | Step partitions and bipartite matching | Python standard library |
+
+Pass a different file path to solve another instance. Use `--timeout SECONDS` to set a per-instance time limit and `--workers N` to override the CP-SAT worker count. Run `python wsp_solver.py --help` for the full command-line syntax.
+
+## Read the output
+
+The command prints a JSON object. Python callers can also import `Solver` from `wsp_solver` and pass it an instance path to get the same fields as a dictionary.
+
+| Field | Meaning |
+| --- | --- |
+| `sat` | `sat` if a valid assignment exists, or `unsat` if the solver proves none exists. |
+| `sol` | A list of step-to-user assignments for one valid plan, or an empty string for `unsat`. |
+| `mul_sol` | `this is the only solution`, `other solutions exist`, or `unknown (timeout)`. An empty string indicates `unsat`. |
+| `exe_time` | Elapsed time in milliseconds, including instance parsing. |
+
+If the time limit expires after a valid assignment is found, the solver can return `sat` with `mul_sol` set to `unknown (timeout)`. If the time limit expires before the solver determines whether the instance is satisfiable, it raises `TimeoutError`.
+
+## Repository contents
+
+- `wsp_solver.py` contains the input parser, all three solving methods, and assignment validation.
+- `requirements.txt` lists the dependencies for CP-SAT and SMT.
+- `instances/` and `addition-example/` contain example and benchmark instances. Files ending in `-solution.txt` are reference outputs.
+- The [coursework report](COMP3070_Coursework_2_Final_Report_Group_L.pdf) contains the formulations and benchmark results.
